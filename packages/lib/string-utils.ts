@@ -99,6 +99,33 @@ export function removeDiacritics(str: string) {
 
 	return str;
 }
+export interface DiacriticsRemovalResult {
+	text: string;
+	/** Maps each index in `text` (plus `text.length`) to the corresponding index in the original string. */
+	indexMap: number[];
+}
+
+export function removeDiacriticsWithMap(str: string): DiacriticsRemovalResult {
+	let text = '';
+	const indexMap: number[] = [];
+
+	// Iterate by code point so surrogate pairs (e.g. emoji) stay aligned with UTF-16 string indices.
+	for (let i = 0; i < str.length; ) {
+		const codePoint = str.codePointAt(i)!;
+		const originalChar = String.fromCodePoint(codePoint);
+		const normalizedChar = removeDiacritics(originalChar);
+
+		for (let j = 0; j < normalizedChar.length; j++) {
+			text += normalizedChar[j];
+			indexMap.push(i);
+		}
+
+		i += originalChar.length;
+	}
+
+	indexMap.push(str.length);
+	return { text, indexMap };
+}
 
 export function escapeRegExp(keyword: string) {
 	return keyword.replace(/[.*+\-?^${}()|[\]\\]/g, '\\$&'); // $& means the whole matched string

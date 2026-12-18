@@ -88,5 +88,27 @@ describe('string-utils', () => {
 		{ text: '😀'.repeat(60), expected: `"${'😀'.repeat(49)}…"` },
 	])('should quote untrusted text so that it cannot pass for other text in a message (%j)', ({ text, expected }) => {
 		expect(StringUtils.quoteUntrustedText(text)).toBe(expected);
+
+	});
+	test.each([
+		{
+			input: 'Jeg kan godt lide æbler og pærer og blåbær. Opskrift på æblekage med kanel',
+			expectedText: 'Jeg kan godt lide aebler og paerer og blaabaer. Opskrift pa aeblekage med kanel',
+			searchFor: 'Opskrift',
+		},
+		{
+			input: 'œ ǆ test',
+			expectedText: 'oe dz test',
+			searchFor: 'test',
+		},
+	])('should map normalized indices back to original indices (%j)', ({ input, expectedText, searchFor }) => {
+		const { text, indexMap } = StringUtils.removeDiacriticsWithMap(input);
+
+		expect(text).toBe(expectedText);
+		expect(indexMap[text.length]).toBe(input.length);
+
+		const matchIndex = text.indexOf(searchFor);
+		expect(matchIndex).toBeGreaterThan(-1);
+		expect(input.slice(indexMap[matchIndex])).toMatch(new RegExp(`^${searchFor}`));
 	});
 });

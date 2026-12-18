@@ -15,7 +15,7 @@ import Folder from '@joplin/lib/models/Folder';
 import Note from '@joplin/lib/models/Note';
 import ItemList from '../gui/ItemList';
 import HelpButton from '../gui/HelpButton';
-import { surroundKeywords, nextWhitespaceIndex, removeDiacritics, escapeRegExp, KeywordType } from '@joplin/lib/string-utils';
+import { surroundKeywords, nextWhitespaceIndex, removeDiacritics, removeDiacriticsWithMap, escapeRegExp, KeywordType } from '@joplin/lib/string-utils';
 import { mergeOverlappingIntervals } from '@joplin/lib/ArrayUtils';
 import markupLanguageUtils from '@joplin/lib/utils/markupLanguageUtils';
 import focusEditorIfEditorCommand from '@joplin/lib/services/commands/focusEditorIfEditorCommand';
@@ -463,14 +463,23 @@ class DialogComponent extends React.PureComponent<Props, State> {
 							const loadFragments = (markupLanguage: MarkupLanguage, content: string) => {
 								const indices: [number, number][] = [];
 								const body = this.markupToHtml().stripMarkup(markupLanguage, content, { collapseWhiteSpaces: true });
-								const normalizedBody = removeDiacritics(body);
+								const { text: normalizedBody, indexMap } = removeDiacriticsWithMap(body);
+
+								const toOriginalIndex = (normalizedIndex: number): number => {
+									if (normalizedIndex <= 0) return 0;
+									if (normalizedIndex >= indexMap.length) return body.length;
+									return indexMap[normalizedIndex];
+								};
 
 								// Iterate over all matches in the body for each search keyword
 								for (const keywordRegex of keywordRegexes) {
 									for (const match of normalizedBody.matchAll(keywordRegex)) {
+										if (match.index === undefined) continue;
+										const start = toOriginalIndex(match.index);
+										const end = nextWhitespaceIndex(body, start + match[0].length + 15);
 										// Populate 'indices' with [begin index, end index] of each note fragment
-										// Begins at the regex matching index, ends at the next whitespace after seeking 15 characters to the right
-										indices.push([match.index, nextWhitespaceIndex(body, match.index + match[0].length + 15)]);
+										// Begins at the mapped original index, ends at the next whitespace after seeking 15 characters to the right
+										indices.push([start, end]);
 										if (indices.length > 20) break;
 									}
 								}
@@ -483,7 +492,9 @@ class DialogComponent extends React.PureComponent<Props, State> {
 								// Otherwise earlier stray matches can push the exact phrase out of the snippet
 								const phraseMatch = phraseRegex?.exec(normalizedBody);
 								if (phraseMatch) {
-									const phraseIndices: [number, number] = [phraseMatch.index, nextWhitespaceIndex(body, phraseMatch.index + phraseMatch[0].length + 15)];
+									const phraseStart = toOriginalIndex(phraseMatch.index);
+									const phraseEnd = nextWhitespaceIndex(body, phraseStart + phraseMatch[0].length + 15);
+									const phraseIndices: [number, number] = [phraseStart, phraseEnd];
 									const others = mergedIndices.filter(f => f[1] < phraseIndices[0] || f[0] > phraseIndices[1]);
 									mergedIndices = [phraseIndices, ...others.slice(0, 2)];
 								}
